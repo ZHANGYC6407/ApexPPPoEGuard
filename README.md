@@ -54,7 +54,7 @@
 
 ## 快速开始
 
-1. 前往 [Releases](https://github.com/ZHANGYC6407/ApexPPPoEGuard/releases/latest) 下载 **`Apex宽带自动重拨助手.exe`**（可核对同页的 `SHA256SUMS.txt`）。
+1. 前往 [Releases](https://github.com/ZHANGYC6407/ApexPPPoEGuard/releases/latest) 下载 **`ApexPPPoEGuard-v1.0.0-win64.exe`**（可核对同页的 `SHA256SUMS.txt`，下载后可随意重命名）。
 2. 确保你已在 Windows 系统的宽带连接中勾选 **“记住密码”** 并成功手动连接过一次。
 3. 将 `.exe` 放到任意固定文件夹并双击运行：
    - 界面会自动识别你的宽带连接、物理以太网网卡及 Steam 版 Apex 启动项。
