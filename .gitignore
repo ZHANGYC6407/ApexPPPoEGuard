@@ -1,0 +1,13 @@
+# Local runtime config and logs (never commit personal data)
+config.json
+config.json.tmp
+logs/
+*.log
+self_test_report.json
+
+# Release binaries are published via GitHub Releases
+*.exe
+dist/
+build/
+__pycache__/
+*.pyc
