@@ -1,0 +1,178 @@
+name: Build & Release
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test & Build Windows EXE
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "requirements-dev.txt"
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Compile check & unit tests
+        shell: pwsh
+        run: |
+          python -m compileall -q main.py src tests
+          python -m unittest discover -s tests -v
+
+      - name: Resolve version & update PE metadata
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -match '^v(\d+\.\d+\.\d+)$') {
+            $ver = $Matches[1]
+            $tag = "${{ github.ref_name }}"
+          } else {
+            $ver = (python -c "import sys; sys.path.insert(0,'src'); import apex_pppoe_guard; print(apex_pppoe_guard.__version__)").Trim()
+            $tag = "v$ver"
+          }
+          $exeName = "ApexPPPoEGuard-$tag-win64"
+          $parts = $ver.Split('.')
+          $tuple = "($($parts[0]), $($parts[1]), $($parts[2]), 0)"
+
+          # Keep version_info.txt aligned with the tag version
+          $vi = Get-Content "version_info.txt" -Encoding UTF8 -Raw
+          $vi = $vi -replace 'filevers=\(\d+,\s*\d+,\s*\d+,\s*\d+\)', "filevers=$tuple"
+          $vi = $vi -replace 'prodvers=\(\d+,\s*\d+,\s*\d+,\s*\d+\)', "prodvers=$tuple"
+          $vi = $vi -replace "StringStruct\('FileVersion',\s*'[^']+'\)", "StringStruct('FileVersion', '$ver.0')"
+          $vi = $vi -replace "StringStruct\('ProductVersion',\s*'[^']+'\)", "StringStruct('ProductVersion', '$ver.0')"
+          $vi = $vi -replace "StringStruct\('OriginalFilename',\s*'[^']+'\)", "StringStruct('OriginalFilename', '$exeName.exe')"
+          [System.IO.File]::WriteAllText((Resolve-Path "version_info.txt"), $vi, (New-Object System.Text.UTF8Encoding($false)))
+
+          # Keep __init__.py version aligned on tag builds
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $initPath = Resolve-Path "src/apex_pppoe_guard/__init__.py"
+            $initText = Get-Content $initPath -Encoding UTF8 -Raw
+            $initText = $initText -replace '__version__\s*=\s*"[^"]+"', "__version__ = `"$ver`""
+            [System.IO.File]::WriteAllText($initPath, $initText, (New-Object System.Text.UTF8Encoding($false)))
+          }
+
+          "version=$ver" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "exe_name=$exeName" >> $env:GITHUB_OUTPUT
+          Write-Host "Building $exeName.exe (version $ver)"
+
+      - name: Build single-file EXE with PyInstaller
+        shell: pwsh
+        env:
+          APP_EXE_NAME: ${{ steps.meta.outputs.exe_name }}
+        run: |
+          pyinstaller --noconfirm --clean build.spec
+          Get-Item "dist/${{ steps.meta.outputs.exe_name }}.exe" | Format-List Name, Length
+
+      - name: Run isolated EXE self-test
+        shell: pwsh
+        run: |
+          $qaDir = Join-Path $env:RUNNER_TEMP "exe_selftest"
+          New-Item -ItemType Directory -Force $qaDir | Out-Null
+          $qaExe = Join-Path $qaDir "${{ steps.meta.outputs.exe_name }}.exe"
+          Copy-Item "dist/${{ steps.meta.outputs.exe_name }}.exe" $qaExe -Force
+          $p = Start-Process -FilePath $qaExe -ArgumentList "--self-test" -WorkingDirectory $qaDir -PassThru -Wait
+          Write-Host "Self-test exit code: $($p.ExitCode)"
+          Get-Content (Join-Path $qaDir "self_test_report.json") -Encoding UTF8
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $exeFile = "${{ steps.meta.outputs.exe_name }}.exe"
+          $hash = (Get-FileHash "dist/$exeFile" -Algorithm SHA256).Hash.ToLower()
+          [System.IO.File]::WriteAllText("dist/SHA256SUMS.txt", "$hash  $exeFile`n", (New-Object System.Text.UTF8Encoding($false)))
+          Get-Content "dist/SHA256SUMS.txt"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.exe_name }}
+          path: |
+            dist/${{ steps.meta.outputs.exe_name }}.exe
+            dist/SHA256SUMS.txt
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify checksum
+        working-directory: release-assets
+        run: |
+          ls -lh
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        working-directory: release-assets
+        run: |
+          EXE_NAME="$(ls ApexPPPoEGuard-*-win64.exe)"
+          HASH="$(cut -d' ' -f1 SHA256SUMS.txt)"
+          cat > notes.md <<EOF
+          ## ApexPPPoEGuard ${TAG}（GitHub Actions 自动构建）
+
+          本版本已由 GitHub Actions 从公开源码自动完成单元测试、PyInstaller 打包与隔离环境自检。
+
+          ### 下载与校验
+
+          - \`${EXE_NAME}\`（Windows 10/11 64 位单文件绿色 EXE，无需 Python 环境）
+          - **SHA-256**：\`${HASH}\`（亦见附件 \`SHA256SUMS.txt\`）
+
+          ### 使用提示
+
+          1. 先在 Windows 宽带连接中勾选 **“记住密码”** 并成功连接一次。
+          2. 下载后双击运行；想一键开玩可点击 **“创建桌面快捷方式”** 或勾选 **“双击主程序直接启动 Apex”**。
+          3. 如需核对安全性，可直接审阅仓库源码及本次 Actions 构建记录。
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$EXE_NAME" SHA256SUMS.txt --clobber
+            gh release edit "$TAG" --notes-file notes.md --latest
+          else
+            gh release create "$TAG" "$EXE_NAME" SHA256SUMS.txt \
+              --title "${TAG} — Apex 宽带自动重拨助手" \
+              --notes-file notes.md \
+              --latest
+          fi

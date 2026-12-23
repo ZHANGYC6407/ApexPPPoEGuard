@@ -1,9 +1,10 @@
 # ApexPPPoEGuard — Apex 宽带自动重拨助手
 
-> 专为 **校园网 PPPoE 拨号 + 玩 Apex Legends / EA 反作弊掉线** 场景打造的 Windows 一体化启动与秒级自动重拨工具（单文件绿色 `.exe`，开箱即用，无需 Python 环境）。
+> 专为 **校园网 PPPoE 拨号 + 玩 Apex Legends / EA 反作弊掉线** 场景打造的 Windows 一体化启动与秒级自动重拨工具（开源源码 + GitHub Actions 自动构建单文件绿色 `.exe`）。
 
+[![Build & Release](https://github.com/ZHANGYC6407/ApexPPPoEGuard/actions/workflows/build-release.yml/badge.svg)](https://github.com/ZHANGYC6407/ApexPPPoEGuard/actions/workflows/build-release.yml)
 ![Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?logo=windows&logoColor=white)
-![Release](https://img.shields.io/badge/Release-v1.0.0-16A34A)
+[![Release](https://img.shields.io/github/v/release/ZHANGYC6407/ApexPPPoEGuard?color=16A34A)](https://github.com/ZHANGYC6407/ApexPPPoEGuard/releases/latest)
 ![License](https://img.shields.io/badge/License-MIT-blue)
 ![No%20Password%20Stored](https://img.shields.io/badge/Privacy-不存储明文密码-0F172A)
 
@@ -44,17 +45,16 @@
 - **Apex 一体化启动与生命周期守护**
   - 自动识别 Steam 版 Apex（`steam://rungameid/1172470`），也支持自定义选择启动程序。
   - 支持：**启动前自动确保宽带已连接**、**一键启动最小化到托盘**、**Apex 与反作弊全部退出 20 秒后自动退出助手**（留出缓冲期避免反作弊交接或闪退重启误退）。
-  - 支持 **“创建桌面快捷方式”**（自动使用内嵌图标），也可勾选 **“双击主程序直接启动 Apex”**。
+  - 支持 **“创建桌面快捷方式”**（自动优先使用本机 Apex 图标，找不到则回退为自绘内嵌图标），也可勾选 **“双击主程序直接启动 Apex”**。
   - 若通过管理员模式运行助手，会经由 `explorer.exe` 拉起 `steam://`，避免连带提权 Steam。
 - **零侵入、隐私友好**
   - **不注入、不挂钩、不修改**任何游戏或反作弊进程（游戏检测仅做只读进程名快照）。
   - 账号密码直接从 Windows 系统已保存的拨号凭据（`rasapi32.dll`）在内存中读取，拨号完成后立即 `memset` 清零，**绝不写入配置文件或日志**。
-  - 单文件绿色运行，配置文件（`config.json`）与轮转日志（`logs/guard.log`）仅保存在 `.exe` 同级目录；支持 UTF-8 / UTF-8 BOM。
-  - 支持防多开（双事件 IPC：再次启动唤起窗口 / 再次运行 `--launch-apex` 直接启动游戏）、系统托盘状态变色（绿/黄/红/灰）、桌面通知、开机自启（仅写入 `HKCU` 启动项）以及高 DPI 自适应界面。
+  - 所有 Release 均由 **GitHub Actions** 从公开源码自动测试、打包并生成 `SHA256SUMS.txt`，透明可审计。
 
 ## 快速开始
 
-1. 前往 [Releases](https://github.com/ZHANGYC6407/ApexPPPoEGuard/releases/latest) 下载 **`ApexPPPoEGuard-v1.0.0-win64.exe`**（可核对同页的 `SHA256SUMS.txt`，下载后可随意重命名）。
+1. 前往 [Releases](https://github.com/ZHANGYC6407/ApexPPPoEGuard/releases/latest) 下载最新的 `ApexPPPoEGuard-v*-win64.exe`（可核对同页的 `SHA256SUMS.txt`，下载后可随意重命名）。
 2. 确保你已在 Windows 系统的宽带连接中勾选 **“记住密码”** 并成功手动连接过一次。
 3. 将 `.exe` 放到任意固定文件夹并双击运行：
    - 界面会自动识别你的宽带连接、物理以太网网卡及 Steam 版 Apex 启动项。
@@ -68,6 +68,53 @@
 | `--launch-apex` | 自动开启监控、确保宽带就绪并启动 Apex Legends |
 | `--minimized` | 启动时直接最小化到系统托盘 |
 | `--show-ui` | 强制显示主界面（覆盖“双击主程序直接启动 Apex”） |
+
+## 从源码运行与构建
+
+要求：Windows 10/11（64 位）+ Python 3.11+。
+
+```powershell
+# 1. 克隆仓库并安装依赖
+git clone https://github.com/ZHANGYC6407/ApexPPPoEGuard.git
+cd ApexPPPoEGuard
+python -m pip install -r requirements-dev.txt
+
+# 2. 运行单元测试
+python -m unittest discover -s tests -v
+
+# 3. 直接从源码运行
+python main.py
+
+# 4. 打包为单文件 EXE（输出至 dist/ApexPPPoEGuard-win64.exe）
+pyinstaller --noconfirm --clean build.spec
+```
+
+### 自动化发布（GitHub Actions）
+
+工作流文件位于 `.github/workflows/build-release.yml`：
+- 推送或提 PR 到 `main` 时，自动执行语法检查、单元测试、PyInstaller 构建与隔离目录 `--self-test`，并上传构建产物。
+- 推送 `v*` 标签（例如 `git tag v1.0.2 && git push origin v1.0.2`）时，自动同步版本号、计算并校验 `SHA256SUMS.txt`，随后发布对应的 GitHub Release。
+
+## 目录结构
+
+```text
+ApexPPPoEGuard/
+├── .github/workflows/build-release.yml  # CI 测试、打包与自动 Release
+├── assets/app_icon.ico                  # 原创自绘多分辨率图标 (16-256px)
+├── docs/preview.png                     # 主界面预览图
+├── src/apex_pppoe_guard/
+│   ├── __init__.py                      # 版本号
+│   ├── config.py                        # 配置读写 (UTF-8/BOM)、日志轮转、开机自启
+│   ├── win_net.py                       # Win32 RAS/iphlpapi、事件订阅、绑定探测、Apex 启动
+│   ├── monitor.py                       # 3 层断线/假在线检测与退避状态机
+│   └── app.py                           # 高 DPI Tkinter GUI、托盘、双事件 IPC、会话管理
+├── tests/test_core.py                   # 单元测试（兼容无 PPPoE 的 CI 环境）
+├── main.py                              # 程序入口
+├── build.spec                           # PyInstaller 单文件打包配置
+├── version_info.txt                     # Windows PE 版本信息
+├── requirements.txt                     # 运行时依赖
+└── requirements-dev.txt                 # 构建依赖
+```
 
 ## 常见问题（FAQ）
 
@@ -86,7 +133,7 @@
 <details>
 <summary><b>Q3：Windows Defender 或杀软误报怎么办？</b></summary>
 
-本程序使用 PyInstaller 打包为单文件 `.exe` 且未购买商用代码签名证书，部分安全软件可能对无签名的 PyInstaller 单文件程序提示“未知发布者”或误报。请仅从本仓库 [Releases](https://github.com/ZHANGYC6407/ApexPPPoEGuard/releases) 下载并核对 `SHA256SUMS.txt`；若被拦截，请核验哈希无误后再决定是否放行。
+本程序使用 PyInstaller 打包为单文件 `.exe` 且未购买商用代码签名证书，部分安全软件可能对无签名的 PyInstaller 单文件程序提示“未知发布者”或误报。本项目已完全开源并由 GitHub Actions 自动构建，请仅从本仓库 [Releases](https://github.com/ZHANGYC6407/ApexPPPoEGuard/releases) 下载并核对 `SHA256SUMS.txt`，也可按上方步骤自行从源码构建。
 </details>
 
 <details>

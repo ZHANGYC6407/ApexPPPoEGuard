@@ -1,0 +1,30 @@
+# UTF-8
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers=(1, 0, 1, 0),
+    prodvers=(1, 0, 1, 0),
+    mask=0x3F,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0),
+  ),
+  kids=[
+    StringFileInfo([
+      StringTable(
+        '080404B0',
+        [
+          StringStruct('CompanyName', 'ApexPPPoEGuard'),
+          StringStruct('FileDescription', 'Apex Legends 一体化启动与校园网宽带自动重拨助手'),
+          StringStruct('FileVersion', '1.0.1.0'),
+          StringStruct('InternalName', 'ApexPPPoEGuard'),
+          StringStruct('OriginalFilename', 'ApexPPPoEGuard-win64.exe'),
+          StringStruct('ProductName', 'Apex 宽带自动重拨助手'),
+          StringStruct('ProductVersion', '1.0.1.0'),
+        ],
+      )
+    ]),
+    VarFileInfo([VarStruct('Translation', [2052, 1200])]),
+  ],
+)

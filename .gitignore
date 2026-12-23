@@ -5,9 +5,12 @@ logs/
 *.log
 self_test_report.json
 
-# Release binaries are published via GitHub Releases
-*.exe
-dist/
+# Build artifacts (published via GitHub Releases)
 build/
+dist/
+*.exe
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
